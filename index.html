@@ -503,15 +503,18 @@
         .tp-timer-pill {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            padding: 4px 10px;
+            gap: 12px;
+            padding: 10px 28px;
             border-radius: 999px;
-            background: #1e293b;
-            border: 1px solid #334155;
-            color: #e2e8f0;
-            font-weight: 700;
+            background: #0f172a;
+            border: 3px solid #64748b;
+            color: #f8fafc;
+            font-weight: 900;
             font-variant-numeric: tabular-nums;
-            font-size: 0.9rem;
+            font-size: clamp(2.6rem, 6vw, 4.4rem);
+            line-height: 1;
+            letter-spacing: 0.05em;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
         }
 
         .tp-timer-pill.is-warning {
@@ -1122,6 +1125,17 @@
             .tp-info {
                 font-size: 0.78rem;
                 gap: 8px;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                width: 100%;
+            }
+
+            .tp-timer-pill {
+                font-size: clamp(2.8rem, 15vw, 4.2rem);
+                padding: 12px 20px;
+                width: 100%;
+                justify-content: center;
+                order: -1;
             }
 
             .tp-controls .tp-btn {
