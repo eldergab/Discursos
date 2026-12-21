@@ -1,13 +1,15 @@
 name: Gerar APK Android
 ​on:
 push:
-branches: [ main, master ]
+branches:
+- main
+- master
 workflow_dispatch:
 ​jobs:
 build-android:
 runs-on: ubuntu-latest
-​steps:
-- name: Baixar código do repositório
+steps:
+- name: Baixar codigo
 uses: actions/checkout@v4
 ​- name: Configurar Node.js
 uses: actions/setup-node@v4
@@ -16,9 +18,9 @@ node-version: 20
 ​- name: Configurar Java 17
 uses: actions/setup-java@v4
 with:
-distribution: 'temurin'
-java-version: '17'
-​- name: Preparar pasta www com o app
+distribution: temurin
+java-version: 17
+​- name: Preparar pasta www
 run: |
 mkdir -p www
 cp index.html www/index.html
@@ -27,12 +29,12 @@ run: |
 npm install
 npx cap add android
 npx cap sync android
-​- name: Compilar APK (Debug instalável)
+​- name: Compilar APK
 working-directory: android
 run: |
 chmod +x gradlew
 ./gradlew assembleDebug
-​- name: Publicar APK para download
+​- name: Publicar APK
 uses: actions/upload-artifact@v4
 with:
 name: Organizador-de-Discurso-APK
