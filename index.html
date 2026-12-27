@@ -1242,8 +1242,8 @@
             }
 
             .tp-timer-pill {
-                font-size: clamp(2.8rem, 15vw, 4.2rem);
-                padding: 12px 20px;
+                font-size: clamp(2rem, 11vw, 3.2rem);
+                padding: 8px 16px;
                 width: 100%;
                 justify-content: center;
                 order: -1;
@@ -1260,13 +1260,13 @@
             }
 
             .tp-card {
-                padding: 16px 14px;
+                padding: 14px 12px;
                 border-radius: 12px;
             }
 
             .tp-text {
-                font-size: clamp(18px, var(--tp-font-scale, 1) * 5.4vw, 44px);
-                line-height: 1.5;
+                font-size: clamp(16px, var(--tp-font-scale, 1) * 4.4vw, 34px);
+                line-height: 1.48;
             }
 
             .tp-footer {
@@ -1509,7 +1509,7 @@
                 <button id="btn-teleprompter" type="button" class="btn btn-dark" title="Abrir modo Teleprompter em tela cheia">
                     Modo Teleprompter
                 </button>
-                <button id="btn-share-student" type="button" class="btn btn-share" title="Gerar link exclusivo para alunos acompanharem o discurso e o cronômetro">
+                <button id="btn-share-student" type="button" class="btn btn-share" title="Gerar link curto exclusivo para alunos acompanharem o discurso e o cronômetro">
                     🔗 Link p/ Alunos
                 </button>
                 <button id="btn-whatsapp" type="button" class="btn btn-success" title="Copiar roteiro formatado para WhatsApp">
@@ -1725,7 +1725,7 @@
                 <span id="tp-countdown" class="tp-timer-pill" title="Tempo restante do discurso">⏳ 10:00</span>
             </div>
             <div class="tp-controls">
-                <button id="tp-share-btn" type="button" class="tp-btn" title="Copiar link da aula ao vivo para alunos">🔗 Link Aluno</button>
+                <button id="tp-share-btn" type="button" class="tp-btn" title="Copiar link curto da aula ao vivo para alunos">🔗 Link Aluno</button>
                 <button id="tp-timer-toggle" type="button" class="tp-btn" title="Iniciar ou pausar cronômetro">▶ Iniciar</button>
                 <button id="tp-timer-reset" type="button" class="tp-btn" title="Reiniciar cronômetro">↺</button>
                 <button id="tp-font-dec" type="button" class="tp-btn" title="Diminuir fonte">A-</button>
@@ -1777,6 +1777,7 @@
 
             const STORAGE_KEY = 'organizador_discurso_roteiro_v2';
             const MAX_UNDO = 40;
+            const JSONBLOB_API = 'https://jsonblob.com/api/jsonBlob';
 
             // Exemplo inicial formatado
             const SAMPLE_TITLE = 'Comunicação Eficaz e Liderança';
@@ -1809,6 +1810,11 @@
             let tpTimerInterval = null;
             let tpTimerRunning = false;
             let toastTimer = null;
+
+            // Controle de sincronização ao vivo (JSONBlob)
+            let isStudentMode = false;
+            let activeBlobId = null;
+            let studentPollInterval = null;
 
             // Referências DOM
             const speechTitleEl = document.getElementById('speech-title');
@@ -1866,7 +1872,6 @@
             const tpFontIncEl = document.getElementById('tp-font-inc');
             const tpExitEl = document.getElementById('tp-exit');
             const toastEl = document.getElementById('toast');
-            let isStudentMode = false;
 
             function setMobileTab(tabName) {
                 if (!appMainEl) return;
@@ -2051,7 +2056,6 @@
                         .map(s => `<p>${escapeHtml(s)}</p>`);
                 }
 
-                // Quebra trechos que usam <br><br> ou <br> simples dentro de um mesmo bloco
                 const splitByBr = (html, wrapperTag = 'p') => {
                     const parts = String(html || '').split(/(?:<br\s*\/?>\s*){2,}/i);
                     const out = [];
@@ -2219,25 +2223,51 @@
             // =========================================================
             // Backup JSON (Exportar / Importar)
             // =========================================================
-            function exportJson() {
+            async function exportJson() {
                 try {
                     const dataStr = JSON.stringify(state, null, 2);
-                    const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
                     const slug = (state.title || 'roteiro-discurso')
                         .toLowerCase()
                         .normalize('NFD')
                         .replace(/[\u0300-\u036f]/g, '')
                         .replace(/[^a-z0-9]+/g, '-')
                         .replace(/^-|-$/g, '');
-                    a.href = url;
-                    a.download = `${slug || 'roteiro-discurso'}.json`;
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                    URL.revokeObjectURL(url);
-                    showToast('Backup JSON exportado com sucesso!');
+                    const fileName = `${slug || 'roteiro-discurso'}.json`;
+                    const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
+
+                    // No celular/app Android, tenta abrir o menu nativo de Compartilhar (Drive, WhatsApp, Arquivos)
+                    const file = new File([blob], fileName, { type: 'application/json' });
+                    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                        try {
+                            await navigator.share({
+                                title: state.title || 'Backup do Discurso',
+                                text: 'Backup em JSON do Organizador de Discurso',
+                                files: [file]
+                            });
+                            showToast('Backup JSON compartilhado/salvo!');
+                            return;
+                        } catch (shareErr) {
+                            if (shareErr && shareErr.name === 'AbortError') return;
+                        }
+                    }
+
+                    // Fallback no PC/navegador: download tradicional
+                    const isApp = window.location.hostname === 'localhost' || window.location.protocol === 'file:';
+                    if (!isApp) {
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = fileName;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                        showToast('Backup JSON exportado na pasta Downloads!');
+                        return;
+                    }
+
+                    // Último recurso dentro do WebView Android: copiar o texto JSON
+                    copyTextToClipboard(dataStr, 'JSON copiado! Cole no WhatsApp ou bloco de notas para salvar.');
                 } catch (err) {
                     showToast('Não foi possível exportar o arquivo JSON.');
                 }
@@ -2369,16 +2399,19 @@
                 tpTimerToggleEl.textContent = tpTimerRunning ? '⏸ Pausar' : '▶ Iniciar';
             }
 
-            function pauseTpTimer() {
+            function pauseTpTimer(skipSync = false) {
                 if (tpTimerInterval) {
                     clearInterval(tpTimerInterval);
                     tpTimerInterval = null;
                 }
                 tpTimerRunning = false;
                 updateTpCountdownUI();
+                if (!skipSync && !isStudentMode && activeBlobId) {
+                    syncLiveLessonToBlob();
+                }
             }
 
-            function startTpTimer() {
+            function startTpTimer(skipSync = false) {
                 if (tpTimerRunning) return;
                 tpTimerRunning = true;
                 updateTpCountdownUI();
@@ -2389,6 +2422,9 @@
                     }
                     updateTpCountdownUI();
                 }, 1000);
+                if (!skipSync && !isStudentMode && activeBlobId) {
+                    syncLiveLessonToBlob();
+                }
             }
 
             function toggleTpTimer() {
@@ -2400,9 +2436,12 @@
             }
 
             function resetTpTimer() {
-                pauseTpTimer();
+                pauseTpTimer(true);
                 tpRemainingSeconds = Math.max(1, Number(state.targetMinutes) || 10) * 60;
                 updateTpCountdownUI();
+                if (!isStudentMode && activeBlobId) {
+                    syncLiveLessonToBlob();
+                }
             }
 
             function renderTeleprompter() {
@@ -2425,7 +2464,7 @@
                 tpTextEl.innerHTML = sanitizeHtml(ensureRichHtml(block.text));
                 tpTextEl.style.setProperty('--tp-font-scale', tpFontScale.toFixed(2));
                 tpTextEl.style.fontSize = window.innerWidth <= 640
-                    ? `clamp(16px, ${(tpFontScale * 5.2).toFixed(2)}vw, 44px)`
+                    ? `clamp(15px, ${(tpFontScale * 4.4).toFixed(2)}vw, 34px)`
                     : `${Math.round(tpFontSize * tpFontScale)}px`;
 
                 tpPrevEl.disabled = tpIndex === 0;
@@ -2445,7 +2484,11 @@
             }
 
             function closeTeleprompter() {
-                pauseTpTimer();
+                pauseTpTimer(true);
+                if (studentPollInterval) {
+                    clearInterval(studentPollInterval);
+                    studentPollInterval = null;
+                }
                 tpOverlayEl.classList.add('hidden');
                 isStudentMode = false;
                 if (tpStudentPillEl) tpStudentPillEl.classList.add('hidden');
@@ -2454,7 +2497,7 @@
             }
 
             // =========================================================
-            // Link Especial p/ Alunos (Modo Aluno via #aula=...)
+            // Link Curto p/ Alunos via JSONBlob (?aula=ID) + Cronômetro ao Vivo
             // =========================================================
             const PUBLIC_APP_URL = 'https://eldergab.github.io/Discursos/';
 
@@ -2475,87 +2518,182 @@
                 return new TextDecoder().decode(bytes);
             }
 
-            function generateAndCopyStudentLink() {
+            function buildLessonPayload() {
                 const blocks = state.rightBlocks.length > 0 ? state.rightBlocks : state.leftBlocks;
-                if (blocks.length === 0) {
-                    showToast('Adicione pelo menos um bloco ao roteiro antes de gerar o link.');
-                    return;
-                }
-                const payload = {
+                return {
                     t: state.title.trim() || 'Aula / Discurso',
                     w: state.wpm || 130,
                     m: state.targetMinutes || 10,
                     f: state.focusBlockId || null,
                     b: blocks.map(x => ({ id: x.id, text: x.text })),
                     r: tpRemainingSeconds,
-                    run: true,
+                    run: tpTimerRunning,
                     ts: Date.now()
                 };
+            }
+
+            async function syncLiveLessonToBlob() {
+                if (!activeBlobId || isStudentMode) return;
                 try {
-                    const encoded = encodeUtf8Base64(JSON.stringify(payload));
-                    const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
-                    const baseUrl = isLocal ? PUBLIC_APP_URL : window.location.href.split('#')[0];
-                    const shareUrl = `${baseUrl}#aula=${encoded}`;
-                    const copyFallback = () => {
-                        const ta = document.createElement('textarea');
-                        ta.value = shareUrl;
-                        ta.style.position = 'fixed';
-                        ta.style.opacity = '0';
-                        document.body.appendChild(ta);
-                        ta.select();
-                        try {
-                            document.execCommand('copy');
-                            showToast('Link da aula copiado! Envie para os alunos.');
-                        } catch (err) {
-                            showToast('Não foi possível copiar o link automaticamente.');
-                        }
-                        document.body.removeChild(ta);
-                    };
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
-                        navigator.clipboard.writeText(shareUrl)
-                            .then(() => showToast('Link da aula (com cronômetro ao vivo!) copiado!'))
-                            .catch(copyFallback);
-                    } else {
-                        copyFallback();
-                    }
+                    const payload = buildLessonPayload();
+                    await fetch(`${JSONBLOB_API}/${activeBlobId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
                 } catch (err) {
-                    showToast('Erro ao gerar o link para alunos.');
+                    // Silencioso para não atrapalhar o apresentador
                 }
             }
 
-            function checkStudentModeHash() {
+            function copyTextToClipboard(text, successMsg) {
+                const copyFallback = () => {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try {
+                        document.execCommand('copy');
+                        showToast(successMsg);
+                    } catch (err) {
+                        showToast('Não foi possível copiar o link automaticamente.');
+                    }
+                    document.body.removeChild(ta);
+                };
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text)
+                        .then(() => showToast(successMsg))
+                        .catch(copyFallback);
+                } else {
+                    copyFallback();
+                }
+            }
+
+            async function generateAndCopyStudentLink() {
+                const blocks = state.rightBlocks.length > 0 ? state.rightBlocks : state.leftBlocks;
+                if (blocks.length === 0) {
+                    showToast('Adicione pelo menos um bloco ao roteiro antes de gerar o link.');
+                    return;
+                }
+
+                const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
+                const baseUrl = isLocal ? PUBLIC_APP_URL : window.location.href.split('#')[0].split('?')[0];
+                const payload = buildLessonPayload();
+                payload.run = true;
+
+                showToast('Gerando link curto...');
+                try {
+                    const res = await fetch(JSONBLOB_API, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!res.ok) throw new Error('Falha ao criar link curto');
+                    const locationHeader = res.headers.get('Location') || res.headers.get('location') || '';
+                    const blobId = locationHeader.split('/').filter(Boolean).pop();
+                    if (!blobId) throw new Error('ID não retornado');
+
+                    activeBlobId = blobId;
+                    const shortUrl = `${baseUrl}?aula=${blobId}`;
+                    copyTextToClipboard(shortUrl, 'Link curto copiado! Cronômetro sincronizado ao vivo.');
+                } catch (err) {
+                    // Fallback offline caso JSONBlob falhe
+                    const encoded = encodeUtf8Base64(JSON.stringify(payload));
+                    const shareUrl = `${baseUrl}#aula=${encoded}`;
+                    copyTextToClipboard(shareUrl, 'Sem acesso à nuvem: link completo copiado.');
+                }
+            }
+
+            function applyStudentPayload(payload) {
+                if (!payload || !Array.isArray(payload.b) || payload.b.length === 0) return false;
+                isStudentMode = true;
+                state.title = String(payload.t || 'Aula / Discurso');
+                state.wpm = Number(payload.w) || 130;
+                state.targetMinutes = Math.max(1, Math.min(180, Number(payload.m) || 10));
+                state.rightBlocks = payload.b.map(x => ({
+                    id: String(x.id || generateId()),
+                    text: sanitizeHtml(ensureRichHtml(String(x.text || '')))
+                }));
+                state.focusBlockId = payload.f || null;
+
+                const elapsedSec = payload.run && payload.ts
+                    ? Math.floor((Date.now() - Number(payload.ts)) / 1000)
+                    : 0;
+                tpRemainingSeconds = (typeof payload.r === 'number' ? payload.r : state.targetMinutes * 60) - elapsedSec;
+
+                if (tpStudentPillEl) tpStudentPillEl.classList.remove('hidden');
+                if (tpShareBtnEl) tpShareBtnEl.classList.add('hidden');
+                if (tpTimerResetEl) tpTimerResetEl.classList.add('hidden');
+                tpOverlayEl.classList.remove('hidden');
+                renderTeleprompter();
+
+                if (payload.run !== false) {
+                    startTpTimer(true);
+                } else {
+                    pauseTpTimer(true);
+                }
+                return true;
+            }
+
+            async function checkStudentModeUrl() {
+                const params = new URLSearchParams(window.location.search);
+                const blobId = params.get('aula');
+                if (blobId) {
+                    try {
+                        showToast('Carregando aula ao vivo...');
+                        const res = await fetch(`${JSONBLOB_API}/${blobId}`, {
+                            headers: { 'Accept': 'application/json' }
+                        });
+                        if (!res.ok) throw new Error('Aula não encontrada');
+                        const payload = await res.json();
+                        activeBlobId = blobId;
+                        tpIndex = 0;
+                        applyStudentPayload(payload);
+
+                        // Polling suave para manter o cronômetro do aluno sincronizado com o professor
+                        if (studentPollInterval) clearInterval(studentPollInterval);
+                        studentPollInterval = setInterval(async () => {
+                            if (!isStudentMode || tpOverlayEl.classList.contains('hidden')) return;
+                            try {
+                                const r = await fetch(`${JSONBLOB_API}/${blobId}`, {
+                                    headers: { 'Accept': 'application/json' }
+                                });
+                                if (!r.ok) return;
+                                const data = await r.json();
+                                const elapsed = data.run && data.ts
+                                    ? Math.floor((Date.now() - Number(data.ts)) / 1000)
+                                    : 0;
+                                const serverRem = (typeof data.r === 'number' ? data.r : state.targetMinutes * 60) - elapsed;
+                                if (Math.abs(serverRem - tpRemainingSeconds) > 3) {
+                                    tpRemainingSeconds = serverRem;
+                                }
+                                if (data.run && !tpTimerRunning) {
+                                    startTpTimer(true);
+                                } else if (data.run === false && tpTimerRunning) {
+                                    pauseTpTimer(true);
+                                }
+                                updateTpCountdownUI();
+                            } catch (e) {
+                                // Ignora falha pontual de rede
+                            }
+                        }, 4000);
+                        return true;
+                    } catch (err) {
+                        showToast('Link da aula expirado ou indisponível.');
+                        return false;
+                    }
+                }
+
+                // Compatibilidade com links antigos (#aula=...)
                 const hash = window.location.hash || '';
                 if (!hash.startsWith('#aula=')) return false;
                 try {
                     const encoded = hash.slice(6);
                     const payload = JSON.parse(decodeUtf8Base64(encoded));
-                    if (!payload || !Array.isArray(payload.b) || payload.b.length === 0) return false;
-
-                    isStudentMode = true;
-                    state.title = String(payload.t || 'Aula / Discurso');
-                    state.wpm = Number(payload.w) || 130;
-                    state.targetMinutes = Math.max(1, Math.min(180, Number(payload.m) || 10));
-                    state.rightBlocks = payload.b.map(x => ({
-                        id: String(x.id || generateId()),
-                        text: sanitizeHtml(ensureRichHtml(String(x.text || '')))
-                    }));
-                    state.focusBlockId = payload.f || null;
-
-                    const elapsedSec = payload.run && payload.ts
-                        ? Math.floor((Date.now() - Number(payload.ts)) / 1000)
-                        : 0;
-                    tpRemainingSeconds = (typeof payload.r === 'number' ? payload.r : state.targetMinutes * 60) - elapsedSec;
-
                     tpIndex = 0;
-                    if (tpStudentPillEl) tpStudentPillEl.classList.remove('hidden');
-                    if (tpShareBtnEl) tpShareBtnEl.classList.add('hidden');
-                    if (tpTimerResetEl) tpTimerResetEl.classList.add('hidden');
-                    tpOverlayEl.classList.remove('hidden');
-                    renderTeleprompter();
-                    if (payload.run !== false) {
-                        startTpTimer();
-                    }
-                    return true;
+                    return applyStudentPayload(payload);
                 } catch (err) {
                     showToast('Link da aula inválido ou incompleto.');
                     return false;
@@ -3107,7 +3245,7 @@
             syncInputsFromState();
             saveIndicatorTextEl.textContent = `Salvo automaticamente às ${formatHMS(state.updatedAt)}`;
             render();
-            checkStudentModeHash();
+            checkStudentModeUrl();
         })();
     </script>
 </body>
