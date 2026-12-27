@@ -3,6 +3,10 @@
 "appName": "Organizador de Discurso",
 "webDir": "www",
 "bundledWebRuntime": false,
+"server": {
+"url": "https://eldergab.github.io/Discursos/",
+"cleartext": false
+},
 "android": {
 "allowMixedContent": true
 }
