@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Organizador de Discurso e Roteiro</title>
+    <!-- Leitor de arquivos .docx (Word) diretamente no navegador -->
+    <script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
     <style>
         /* =========================================================
            Design System & Variáveis CSS
@@ -457,6 +459,32 @@
             flex-wrap: wrap;
             align-items: center;
             gap: 8px;
+        }
+
+        .url-import-bar {
+            margin-top: 10px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            padding: 10px 12px;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius-sm);
+        }
+
+        .url-import-input {
+            flex: 1 1 240px;
+            padding: 7px 10px;
+            font-size: 0.86rem;
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius-sm);
+            outline: none;
+        }
+
+        .url-import-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12);
         }
 
         .pace-control {
@@ -1506,10 +1534,10 @@
                 <button id="btn-clear" type="button" class="btn btn-danger-outline" title="Limpar tudo e iniciar novo roteiro">
                     Limpar / Novo Roteiro
                 </button>
-                <button id="btn-teleprompter" type="button" class="btn btn-dark" title="Abrir modo Teleprompter em tela cheia">
+                <button id="btn-teleprompter" type="button" class="btn btn-dark" title="Abrir modo Teleprompter em tela cheia (cronômetro inicia automaticamente)">
                     Modo Teleprompter
                 </button>
-                <button id="btn-share-student" type="button" class="btn btn-share" title="Gerar link curto exclusivo para alunos acompanharem o discurso e o cronômetro">
+                <button id="btn-share-student" type="button" class="btn btn-share" title="Gerar link curto exclusivo para alunos/líderes acompanharem o discurso e o cronômetro">
                     🔗 Link p/ Alunos
                 </button>
                 <button id="btn-whatsapp" type="button" class="btn btn-success" title="Copiar roteiro formatado para WhatsApp">
@@ -1544,7 +1572,7 @@
             <div class="input-top">
                 <h2 class="step-title">
                     <span class="step-num">1</span>
-                    Cole seu texto, discurso ou tema abaixo
+                    Cole seu texto, importe do Word/TXT ou da internet
                 </h2>
                 <div class="split-options">
                     <span><strong>Separar por:</strong></span>
@@ -1585,14 +1613,34 @@
                     class="rich-editor"
                     contenteditable="true"
                     spellcheck="true"
-                    data-placeholder="Cole ou escreva aqui o seu discurso, anotações ou texto completo..."
+                    data-placeholder="Cole ou escreva aqui o seu discurso, anotações ou texto completo (imagens coladas serão removidas automaticamente para não atrapalhar a divisão em blocos)..."
                 ></div>
+            </div>
+
+            <!-- Barra de importação de URL da internet (oculta por padrão) -->
+            <div id="url-import-bar" class="url-import-bar hidden">
+                <input
+                    id="url-import-input"
+                    type="url"
+                    class="url-import-input"
+                    placeholder="Cole o endereço da página (ex.: https://site.com/artigo)..."
+                    aria-label="Endereço URL da internet"
+                >
+                <button id="btn-url-fetch" type="button" class="btn btn-primary">Buscar Texto</button>
+                <button id="btn-url-cancel" type="button" class="btn">Fechar</button>
             </div>
 
             <div class="input-bottom">
                 <div class="input-actions">
                     <button id="btn-split" type="button" class="btn btn-primary">
                         ✂ Separar em Blocos
+                    </button>
+                    <button id="btn-import-doc" type="button" class="btn" title="Importar arquivo Word (.docx), TXT, MD ou HTML">
+                        📄 Importar Word/TXT
+                    </button>
+                    <input id="import-doc-input" type="file" accept=".docx,.txt,.md,.html,.htm,text/plain,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">
+                    <button id="btn-toggle-url" type="button" class="btn" title="Ler texto diretamente de um link da internet">
+                        🌐 Importar da Internet
                     </button>
                     <button id="btn-load-example" type="button" class="btn">
                         Carregar Exemplo
@@ -1842,12 +1890,18 @@
             const btnWhatsapp = document.getElementById('btn-whatsapp');
             const btnPrint = document.getElementById('btn-print');
             const btnSplit = document.getElementById('btn-split');
+            const btnImportDoc = document.getElementById('btn-import-doc');
+            const importDocInput = document.getElementById('import-doc-input');
+            const btnToggleUrl = document.getElementById('btn-toggle-url');
+            const urlImportBarEl = document.getElementById('url-import-bar');
+            const urlImportInputEl = document.getElementById('url-import-input');
+            const btnUrlFetch = document.getElementById('btn-url-fetch');
+            const btnUrlCancel = document.getElementById('btn-url-cancel');
             const btnLoadExample = document.getElementById('btn-load-example');
             const appMainEl = document.getElementById('app-main');
             const tabLeftCountEl = document.getElementById('tab-left-count');
             const tabRightCountEl = document.getElementById('tab-right-count');
             const mobileTabBtns = document.querySelectorAll('.mobile-tab-btn');
-            const rightDropzone = document.getElementById('right-dropzone');
             const manualFormEl = document.getElementById('manual-form');
             const manualRichEditorEl = document.getElementById('manual-rich-editor');
             const manualDestSelectEl = document.getElementById('manual-dest-select');
@@ -1921,11 +1975,18 @@
             function sanitizeHtml(html) {
                 const tmp = document.createElement('div');
                 tmp.innerHTML = html || '';
-                tmp.querySelectorAll('script, style, iframe, object, embed').forEach(el => el.remove());
+                // Remove imagens, SVGs, scripts e elementos que quebram a divisão de blocos
+                tmp.querySelectorAll('script, style, iframe, object, embed, img, picture, figure, figcaption, svg, canvas, video, audio, meta, link').forEach(el => el.remove());
                 tmp.querySelectorAll('*').forEach(el => {
                     Array.from(el.attributes).forEach(attr => {
                         const name = attr.name.toLowerCase();
-                        if (name.startsWith('on') || (name === 'href' && /^\s*javascript:/i.test(attr.value))) {
+                        if (
+                            name.startsWith('on') ||
+                            name === 'style' ||
+                            name === 'class' ||
+                            name === 'id' ||
+                            (name === 'href' && /^\s*javascript:/i.test(attr.value))
+                        ) {
                             el.removeAttribute(attr.name);
                         }
                     });
@@ -1959,7 +2020,7 @@
                 clearTimeout(toastTimer);
                 toastTimer = setTimeout(() => {
                     toastEl.classList.remove('show');
-                }, 2600);
+                }, 2800);
             }
 
             // =========================================================
@@ -2057,7 +2118,7 @@
                 }
 
                 const splitByBr = (html, wrapperTag = 'p') => {
-                    const parts = String(html || '').split(/(?:<br\s*\/?>\s*){2,}/i);
+                    const parts = String(html || '').split(/(?:<br\s*\/?>\s*)+/i);
                     const out = [];
                     parts.forEach(part => {
                         const sub = part.trim();
@@ -2073,7 +2134,7 @@
 
                 const container = document.createElement('div');
                 container.innerHTML = safeHtml;
-                const blockTags = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'UL', 'OL', 'BLOCKQUOTE', 'DIV']);
+                const blockTags = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'UL', 'OL', 'BLOCKQUOTE', 'DIV', 'SECTION', 'ARTICLE']);
                 const results = [];
 
                 const walk = (parent) => {
@@ -2092,7 +2153,7 @@
 
                         if (tag === 'BR') return;
 
-                        if (tag === 'DIV') {
+                        if (tag === 'DIV' || tag === 'SECTION' || tag === 'ARTICLE') {
                             const hasNestedBlock = Array.from(node.children).some(ch => blockTags.has(ch.tagName.toUpperCase()));
                             if (hasNestedBlock) {
                                 walk(node);
@@ -2148,6 +2209,99 @@
                     setMobileTab('left');
                 }
                 showToast(`${chunks.length} bloco(s) separado(s) com sucesso!`);
+            }
+
+            // =========================================================
+            // Importação de Word (.docx) / TXT / MD / HTML
+            // =========================================================
+            async function importDocumentFile(file) {
+                const name = (file.name || '').toLowerCase();
+                try {
+                    if (name.endsWith('.docx')) {
+                        if (!window.mammoth) {
+                            showToast('Carregando leitor de Word... tente novamente em 2 segundos.');
+                            return;
+                        }
+                        showToast('Lendo arquivo Word (.docx)...');
+                        const arrayBuffer = await file.arrayBuffer();
+                        const result = await window.mammoth.convertToHtml({ arrayBuffer });
+                        const cleaned = sanitizeHtml(result.value || '');
+                        if (!stripHtml(cleaned)) {
+                            showToast('Nenhum texto encontrado neste arquivo .docx.');
+                            return;
+                        }
+                        pushUndoSnapshot();
+                        if (!state.title.trim()) {
+                            state.title = file.name.replace(/\.docx$/i, '');
+                        }
+                        state.sourceText = cleaned;
+                        syncInputsFromState();
+                        saveState();
+                        showToast('Arquivo Word importado! Clique em "Separar em Blocos".');
+                        return;
+                    }
+
+                    // .txt, .md, .html
+                    const text = await file.text();
+                    const html = name.endsWith('.html') || name.endsWith('.htm')
+                        ? sanitizeHtml(text)
+                        : ensureRichHtml(text);
+                    if (!stripHtml(html)) {
+                        showToast('O arquivo selecionado está vazio.');
+                        return;
+                    }
+                    pushUndoSnapshot();
+                    if (!state.title.trim()) {
+                        state.title = file.name.replace(/\.(txt|md|html|htm)$/i, '');
+                    }
+                    state.sourceText = html;
+                    syncInputsFromState();
+                    saveState();
+                    showToast('Arquivo importado! Clique em "Separar em Blocos".');
+                } catch (err) {
+                    showToast('Erro ao ler o arquivo. Verifique se é .docx, .txt, .md ou .html válido.');
+                }
+            }
+
+            // =========================================================
+            // Importação Direta da Internet (URL)
+            // =========================================================
+            async function importFromUrl() {
+                const rawUrl = (urlImportInputEl.value || '').trim();
+                if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+                    showToast('Digite um endereço válido começando com https://');
+                    urlImportInputEl.focus();
+                    return;
+                }
+                showToast('Buscando texto da página...');
+                btnUrlFetch.disabled = true;
+                try {
+                    const readerUrl = `https://r.jina.ai/${rawUrl}`;
+                    const res = await fetch(readerUrl, {
+                        headers: { 'Accept': 'text/plain' }
+                    });
+                    if (!res.ok) throw new Error('Falha ao ler URL');
+                    const text = await res.text();
+                    const cleanedLines = text
+                        .split(/\n{2,}/)
+                        .map(p => p.trim())
+                        .filter(p => p && !/^URL Source:/i.test(p) && !/^Markdown Content:/i.test(p) && !/^!\[.*\]\(.*\)$/.test(p));
+                    if (cleanedLines.length === 0) throw new Error('Texto vazio');
+
+                    const html = cleanedLines
+                        .map(line => `<p>${escapeHtml(line.replace(/^#+\s*/, '').replace(/\*\*/g, ''))}</p>`)
+                        .join('\n');
+                    pushUndoSnapshot();
+                    state.sourceText = html;
+                    syncInputsFromState();
+                    saveState();
+                    urlImportBarEl.classList.add('hidden');
+                    showToast('Texto importado da internet! Clique em "Separar em Blocos".');
+                } catch (err) {
+                    showToast('Não foi possível ler este site automaticamente. Tente copiar e colar.');
+                } finally {
+                    btnUrlFetch.disabled = false;
+                }
             }
 
             // =========================================================
@@ -2235,7 +2389,6 @@
                     const fileName = `${slug || 'roteiro-discurso'}.json`;
                     const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
 
-                    // No celular/app Android, tenta abrir o menu nativo de Compartilhar (Drive, WhatsApp, Arquivos)
                     const file = new File([blob], fileName, { type: 'application/json' });
                     if (navigator.canShare && navigator.canShare({ files: [file] })) {
                         try {
@@ -2251,7 +2404,6 @@
                         }
                     }
 
-                    // Fallback no PC/navegador: download tradicional
                     const isApp = window.location.hostname === 'localhost' || window.location.protocol === 'file:';
                     if (!isApp) {
                         const url = URL.createObjectURL(blob);
@@ -2266,7 +2418,6 @@
                         return;
                     }
 
-                    // Último recurso dentro do WebView Android: copiar o texto JSON
                     copyTextToClipboard(dataStr, 'JSON copiado! Cole no WhatsApp ou bloco de notas para salvar.');
                 } catch (err) {
                     showToast('Não foi possível exportar o arquivo JSON.');
@@ -2353,28 +2504,7 @@
                     lines.push('');
                 });
                 const text = lines.join('\n').trim();
-                const fallbackCopy = () => {
-                    const ta = document.createElement('textarea');
-                    ta.value = text;
-                    ta.style.position = 'fixed';
-                    ta.style.opacity = '0';
-                    document.body.appendChild(ta);
-                    ta.select();
-                    try {
-                        document.execCommand('copy');
-                        showToast('Roteiro copiado para WhatsApp!');
-                    } catch (err) {
-                        showToast('Não foi possível copiar automaticamente.');
-                    }
-                    document.body.removeChild(ta);
-                };
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(text)
-                        .then(() => showToast('Roteiro copiado para WhatsApp!'))
-                        .catch(fallbackCopy);
-                } else {
-                    fallbackCopy();
-                }
+                copyTextToClipboard(text, 'Roteiro copiado para WhatsApp!');
             }
 
             // =========================================================
@@ -2481,6 +2611,8 @@
                 resetTpTimer();
                 tpOverlayEl.classList.remove('hidden');
                 renderTeleprompter();
+                // Inicia o cronômetro automaticamente para ninguém esquecer no nervosismo!
+                startTpTimer();
             }
 
             function closeTeleprompter() {
@@ -2599,7 +2731,6 @@
                     const shortUrl = `${baseUrl}?aula=${blobId}`;
                     copyTextToClipboard(shortUrl, 'Link curto copiado! Cronômetro sincronizado ao vivo.');
                 } catch (err) {
-                    // Fallback offline caso JSONBlob falhe
                     const encoded = encodeUtf8Base64(JSON.stringify(payload));
                     const shareUrl = `${baseUrl}#aula=${encoded}`;
                     copyTextToClipboard(shareUrl, 'Sem acesso à nuvem: link completo copiado.');
@@ -2652,7 +2783,6 @@
                         tpIndex = 0;
                         applyStudentPayload(payload);
 
-                        // Polling suave para manter o cronômetro do aluno sincronizado com o professor
                         if (studentPollInterval) clearInterval(studentPollInterval);
                         studentPollInterval = setInterval(async () => {
                             if (!isStudentMode || tpOverlayEl.classList.contains('hidden')) return;
@@ -2686,7 +2816,6 @@
                     }
                 }
 
-                // Compatibilidade com links antigos (#aula=...)
                 const hash = window.location.hash || '';
                 if (!hash.startsWith('#aula=')) return false;
                 try {
@@ -2711,7 +2840,6 @@
                 card.dataset.id = block.id;
                 card.dataset.col = col;
 
-                // Eventos de Drag & Drop
                 card.addEventListener('dragstart', (e) => {
                     dragPayload = { id: block.id, col };
                     card.classList.add('dragging');
@@ -2749,7 +2877,6 @@
                     }
                 });
 
-                // Cabeçalho do Card
                 const head = document.createElement('div');
                 head.className = 'card-head';
 
@@ -2778,7 +2905,6 @@
                 head.appendChild(badges);
                 head.appendChild(meta);
 
-                // Controles do Card
                 const controls = document.createElement('div');
                 controls.className = 'card-controls';
 
@@ -2841,7 +2967,6 @@
                 controls.appendChild(leftGroup);
                 controls.appendChild(rightGroup);
 
-                // Barra de formatação inline (exibida ao editar o card)
                 const inlineToolbar = document.createElement('div');
                 inlineToolbar.className = 'card-inline-toolbar';
                 inlineToolbar.setAttribute('role', 'toolbar');
@@ -2952,7 +3077,6 @@
                 totalWordsEl.textContent = totalWords;
                 totalTimeEl.textContent = formatTimeFromWords(totalWords, state.wpm);
 
-                // Banner de Foco Principal
                 const focusBlock = state.rightBlocks.find(b => b.id === state.focusBlockId);
                 if (focusBlock) {
                     focusBannerEl.classList.remove('hidden');
@@ -2962,7 +3086,6 @@
                     focusBannerTextEl.textContent = '';
                 }
 
-                // Coluna Esquerda
                 leftDropzoneEl.innerHTML = '';
                 if (state.leftBlocks.length === 0) {
                     const empty = document.createElement('div');
@@ -2975,7 +3098,6 @@
                     });
                 }
 
-                // Coluna Direita
                 rightDropzoneEl.innerHTML = '';
                 if (state.rightBlocks.length === 0) {
                     const empty = document.createElement('div');
@@ -2991,7 +3113,6 @@
                 renderPrintArea();
             }
 
-            // Dropzones (Soltar no fim da coluna)
             [leftDropzoneEl, rightDropzoneEl].forEach(zone => {
                 zone.addEventListener('dragover', (e) => {
                     e.preventDefault();
@@ -3012,8 +3133,28 @@
             });
 
             // =========================================================
-            // Barra de Ferramentas do Editor de Texto Rico
+            // Barra de Ferramentas & Limpeza Automática ao Colar
             // =========================================================
+            sourceTextEl.addEventListener('paste', (e) => {
+                const cd = e.clipboardData || window.clipboardData;
+                if (!cd) return;
+                const html = cd.getData('text/html');
+                const plain = cd.getData('text/plain');
+                if (html) {
+                    e.preventDefault();
+                    const cleaned = sanitizeHtml(html);
+                    document.execCommand('insertHTML', false, cleaned);
+                    state.sourceText = sanitizeHtml(sourceTextEl.innerHTML);
+                    saveState();
+                } else if (plain) {
+                    e.preventDefault();
+                    const formatted = ensureRichHtml(plain);
+                    document.execCommand('insertHTML', false, formatted);
+                    state.sourceText = sanitizeHtml(sourceTextEl.innerHTML);
+                    saveState();
+                }
+            });
+
             document.querySelectorAll('.rt-btn:not(.manual-rt-btn)').forEach(btn => {
                 btn.addEventListener('mousedown', (e) => {
                     e.preventDefault();
@@ -3093,6 +3234,26 @@
 
             btnUndo.addEventListener('click', performUndo);
             btnSplit.addEventListener('click', handleSplit);
+            btnImportDoc.addEventListener('click', () => importDocInput.click());
+            importDocInput.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (file) importDocumentFile(file);
+                importDocInput.value = '';
+            });
+            btnToggleUrl.addEventListener('click', () => {
+                urlImportBarEl.classList.toggle('hidden');
+                if (!urlImportBarEl.classList.contains('hidden')) {
+                    urlImportInputEl.focus();
+                }
+            });
+            btnUrlCancel.addEventListener('click', () => urlImportBarEl.classList.add('hidden'));
+            btnUrlFetch.addEventListener('click', importFromUrl);
+            urlImportInputEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    importFromUrl();
+                }
+            });
             btnLoadExample.addEventListener('click', () => {
                 pushUndoSnapshot();
                 state.title = SAMPLE_TITLE;
@@ -3171,7 +3332,6 @@
                 renderTeleprompter();
             });
 
-            // Navegação por gesto horizontal no Teleprompter (celular/tablet)
             const tpStageEl = document.querySelector('.tp-stage');
             if (tpStageEl) {
                 tpStageEl.addEventListener('touchstart', (e) => {
@@ -3202,7 +3362,6 @@
                 }
             });
 
-            // Atalhos de Teclado (Ctrl+Z e Teleprompter)
             document.addEventListener('keydown', (e) => {
                 const inTp = !tpOverlayEl.classList.contains('hidden');
                 if (inTp) {
