@@ -551,6 +551,117 @@
             }
         }
 
+        /* =========================================================
+           Navegação por Abas no Celular (evita rolagem longa)
+           ========================================================= */
+        .mobile-tabs {
+            display: none;
+            position: sticky;
+            top: 0;
+            z-index: 35;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 4px;
+            gap: 4px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .mobile-tab-btn {
+            flex: 1;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 700;
+            padding: 10px 6px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            transition: background-color 0.15s ease, color 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .mobile-tab-btn.active {
+            background: var(--primary);
+            color: #fff;
+        }
+
+        .mobile-tab-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 999px;
+            font-size: 0.7rem;
+            font-weight: 800;
+            background: rgba(15, 23, 42, 0.1);
+            color: inherit;
+        }
+
+        .mobile-tab-btn.active .mobile-tab-badge {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        @media (max-width: 960px) {
+            .mobile-tabs {
+                display: flex;
+            }
+
+            .app-main[data-mobile-tab="input"] .workspace-grid {
+                display: none;
+            }
+
+            .app-main[data-mobile-tab="left"] #section-input,
+            .app-main[data-mobile-tab="left"] .column-right {
+                display: none;
+            }
+
+            .app-main[data-mobile-tab="right"] #section-input,
+            .app-main[data-mobile-tab="right"] .column-left {
+                display: none;
+            }
+
+            .header-actions {
+                width: 100%;
+                overflow-x: auto;
+                flex-wrap: nowrap;
+                padding-bottom: 4px;
+                -webkit-overflow-scrolling: touch;
+            }
+        }
+
+        .btn-share {
+            background: #7c3aed;
+            border-color: #7c3aed;
+            color: #fff;
+        }
+
+        .btn-share:hover:not(:disabled) {
+            background: #6d28d9;
+            border-color: #6d28d9;
+            color: #fff;
+        }
+
+        .tp-student-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(124, 58, 237, 0.25);
+            border: 1px solid #a78bfa;
+            color: #ede9fe;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+
         .column-panel {
             background: var(--bg-card);
             border: 1px solid var(--border-light);
@@ -1398,6 +1509,9 @@
                 <button id="btn-teleprompter" type="button" class="btn btn-dark" title="Abrir modo Teleprompter em tela cheia">
                     Modo Teleprompter
                 </button>
+                <button id="btn-share-student" type="button" class="btn btn-share" title="Gerar link exclusivo para alunos acompanharem o discurso e o cronômetro">
+                    🔗 Link p/ Alunos
+                </button>
                 <button id="btn-whatsapp" type="button" class="btn btn-success" title="Copiar roteiro formatado para WhatsApp">
                     Copiar p/ WhatsApp
                 </button>
@@ -1411,9 +1525,22 @@
     <!-- =========================================================
          Área Principal
          ========================================================= -->
-    <main class="app-main">
+    <main id="app-main" class="app-main" data-mobile-tab="input">
+        <!-- Abas rápidas para celular -->
+        <nav class="mobile-tabs" aria-label="Navegação entre seções no celular">
+            <button type="button" class="mobile-tab-btn active" data-tab="input">
+                1. Texto
+            </button>
+            <button type="button" class="mobile-tab-btn" data-tab="left">
+                2. Disponíveis <span id="tab-left-count" class="mobile-tab-badge">0</span>
+            </button>
+            <button type="button" class="mobile-tab-btn" data-tab="right">
+                3. Roteiro <span id="tab-right-count" class="mobile-tab-badge">0</span>
+            </button>
+        </nav>
+
         <!-- Seção 1: Entrada com Editor Rico -->
-        <section class="panel" aria-label="Entrada do discurso">
+        <section id="section-input" class="panel" aria-label="Entrada do discurso">
             <div class="input-top">
                 <h2 class="step-title">
                     <span class="step-num">1</span>
@@ -1592,11 +1719,13 @@
         <div class="tp-header">
             <div id="tp-title" class="tp-title">Roteiro de Discurso</div>
             <div class="tp-info">
+                <span id="tp-student-pill" class="tp-student-pill hidden">👥 Modo Aluno</span>
                 <span id="tp-progress">Bloco 1 de 1</span>
                 <span id="tp-block-time">⏱ 0s</span>
                 <span id="tp-countdown" class="tp-timer-pill" title="Tempo restante do discurso">⏳ 10:00</span>
             </div>
             <div class="tp-controls">
+                <button id="tp-share-btn" type="button" class="tp-btn" title="Copiar link da aula ao vivo para alunos">🔗 Link Aluno</button>
                 <button id="tp-timer-toggle" type="button" class="tp-btn" title="Iniciar ou pausar cronômetro">▶ Iniciar</button>
                 <button id="tp-timer-reset" type="button" class="tp-btn" title="Reiniciar cronômetro">↺</button>
                 <button id="tp-font-dec" type="button" class="tp-btn" title="Diminuir fonte">A-</button>
@@ -1703,10 +1832,15 @@
             const importFileInput = document.getElementById('import-file-input');
             const btnClear = document.getElementById('btn-clear');
             const btnTeleprompter = document.getElementById('btn-teleprompter');
+            const btnShareStudent = document.getElementById('btn-share-student');
             const btnWhatsapp = document.getElementById('btn-whatsapp');
             const btnPrint = document.getElementById('btn-print');
             const btnSplit = document.getElementById('btn-split');
             const btnLoadExample = document.getElementById('btn-load-example');
+            const appMainEl = document.getElementById('app-main');
+            const tabLeftCountEl = document.getElementById('tab-left-count');
+            const tabRightCountEl = document.getElementById('tab-right-count');
+            const mobileTabBtns = document.querySelectorAll('.mobile-tab-btn');
             const rightDropzone = document.getElementById('right-dropzone');
             const manualFormEl = document.getElementById('manual-form');
             const manualRichEditorEl = document.getElementById('manual-rich-editor');
@@ -1716,6 +1850,8 @@
             const modalConfirmEl = document.getElementById('modal-confirm');
             const tpOverlayEl = document.getElementById('tp-overlay');
             const tpTitleEl = document.getElementById('tp-title');
+            const tpStudentPillEl = document.getElementById('tp-student-pill');
+            const tpShareBtnEl = document.getElementById('tp-share-btn');
             const tpProgressEl = document.getElementById('tp-progress');
             const tpBlockTimeEl = document.getElementById('tp-block-time');
             const tpCountdownEl = document.getElementById('tp-countdown');
@@ -1726,10 +1862,22 @@
             const tpTextEl = document.getElementById('tp-text');
             const tpPrevEl = document.getElementById('tp-prev');
             const tpNextEl = document.getElementById('tp-next');
-            const tpExitEl = document.getElementById('tp-exit');
             const tpFontDecEl = document.getElementById('tp-font-dec');
             const tpFontIncEl = document.getElementById('tp-font-inc');
+            const tpExitEl = document.getElementById('tp-exit');
             const toastEl = document.getElementById('toast');
+            let isStudentMode = false;
+
+            function setMobileTab(tabName) {
+                if (!appMainEl) return;
+                appMainEl.dataset.mobileTab = tabName;
+                mobileTabBtns.forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.tab === tabName);
+                });
+                if (window.innerWidth <= 960) {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            }
 
             // =========================================================
             // Utilitários Gerais e Sanitização
@@ -1992,6 +2140,9 @@
                 state.leftBlocks = chunks.map(c => ({ id: generateId(), text: c }));
                 saveState();
                 render();
+                if (window.innerWidth <= 960) {
+                    setMobileTab('left');
+                }
                 showToast(`${chunks.length} bloco(s) separado(s) com sucesso!`);
             }
 
@@ -2296,6 +2447,116 @@
             function closeTeleprompter() {
                 pauseTpTimer();
                 tpOverlayEl.classList.add('hidden');
+                isStudentMode = false;
+                if (tpStudentPillEl) tpStudentPillEl.classList.add('hidden');
+            }
+
+            // =========================================================
+            // Link Especial p/ Alunos (Modo Aluno via #aula=...)
+            // =========================================================
+            function encodeUtf8Base64(str) {
+                const bytes = new TextEncoder().encode(str);
+                let binary = '';
+                bytes.forEach(b => { binary += String.fromCharCode(b); });
+                return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            }
+
+            function decodeUtf8Base64(b64) {
+                const norm = b64.replace(/-/g, '+').replace(/_/g, '/');
+                const binary = atob(norm);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) {
+                    bytes[i] = binary.charCodeAt(i);
+                }
+                return new TextDecoder().decode(bytes);
+            }
+
+            function generateAndCopyStudentLink() {
+                const blocks = state.rightBlocks.length > 0 ? state.rightBlocks : state.leftBlocks;
+                if (blocks.length === 0) {
+                    showToast('Adicione pelo menos um bloco ao roteiro antes de gerar o link.');
+                    return;
+                }
+                const payload = {
+                    t: state.title.trim() || 'Aula / Discurso',
+                    w: state.wpm || 130,
+                    m: state.targetMinutes || 10,
+                    f: state.focusBlockId || null,
+                    b: blocks.map(x => ({ id: x.id, text: x.text })),
+                    r: tpRemainingSeconds,
+                    run: tpTimerRunning,
+                    ts: Date.now()
+                };
+                try {
+                    const encoded = encodeUtf8Base64(JSON.stringify(payload));
+                    const baseUrl = window.location.href.split('#')[0];
+                    const shareUrl = `${baseUrl}#aula=${encoded}`;
+                    const copyFallback = () => {
+                        const ta = document.createElement('textarea');
+                        ta.value = shareUrl;
+                        ta.style.position = 'fixed';
+                        ta.style.opacity = '0';
+                        document.body.appendChild(ta);
+                        ta.select();
+                        try {
+                            document.execCommand('copy');
+                            showToast('Link da aula copiado! Envie para os alunos.');
+                        } catch (err) {
+                            showToast('Não foi possível copiar o link automaticamente.');
+                        }
+                        document.body.removeChild(ta);
+                    };
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(shareUrl)
+                            .then(() => showToast(
+                                tpTimerRunning
+                                    ? 'Link da aula ao vivo (cronômetro rodando!) copiado!'
+                                    : 'Link da aula copiado! Envie para os alunos.'
+                            ))
+                            .catch(copyFallback);
+                    } else {
+                        copyFallback();
+                    }
+                } catch (err) {
+                    showToast('Erro ao gerar o link para alunos.');
+                }
+            }
+
+            function checkStudentModeHash() {
+                const hash = window.location.hash || '';
+                if (!hash.startsWith('#aula=')) return false;
+                try {
+                    const encoded = hash.slice(6);
+                    const payload = JSON.parse(decodeUtf8Base64(encoded));
+                    if (!payload || !Array.isArray(payload.b) || payload.b.length === 0) return false;
+
+                    isStudentMode = true;
+                    state.title = String(payload.t || 'Aula / Discurso');
+                    state.wpm = Number(payload.w) || 130;
+                    state.targetMinutes = Math.max(1, Math.min(180, Number(payload.m) || 10));
+                    state.rightBlocks = payload.b.map(x => ({
+                        id: String(x.id || generateId()),
+                        text: sanitizeHtml(ensureRichHtml(String(x.text || '')))
+                    }));
+                    state.focusBlockId = payload.f || null;
+
+                    const elapsedSec = payload.run && payload.ts
+                        ? Math.floor((Date.now() - Number(payload.ts)) / 1000)
+                        : 0;
+                    tpRemainingSeconds = (typeof payload.r === 'number' ? payload.r : state.targetMinutes * 60) - elapsedSec;
+
+                    tpIndex = 0;
+                    if (tpStudentPillEl) tpStudentPillEl.classList.remove('hidden');
+                    tpOverlayEl.classList.remove('hidden');
+                    renderTeleprompter();
+                    if (payload.run) {
+                        startTpTimer();
+                    }
+                    return true;
+                } catch (err) {
+                    showToast('Link da aula inválido ou incompleto.');
+                    return false;
+                }
             }
 
             // =========================================================
@@ -2543,6 +2804,8 @@
             function render() {
                 leftCountEl.textContent = state.leftBlocks.length;
                 rightCountEl.textContent = state.rightBlocks.length;
+                if (tabLeftCountEl) tabLeftCountEl.textContent = state.leftBlocks.length;
+                if (tabRightCountEl) tabRightCountEl.textContent = state.rightBlocks.length;
 
                 const totalWords = state.rightBlocks.reduce((acc, b) => acc + countWords(b.text), 0);
                 totalWordsEl.textContent = totalWords;
@@ -2734,6 +2997,11 @@
             });
 
             btnWhatsapp.addEventListener('click', copyForWhatsApp);
+            btnShareStudent.addEventListener('click', generateAndCopyStudentLink);
+            if (tpShareBtnEl) tpShareBtnEl.addEventListener('click', generateAndCopyStudentLink);
+            mobileTabBtns.forEach(btn => {
+                btn.addEventListener('click', () => setMobileTab(btn.dataset.tab));
+            });
             btnPrint.addEventListener('click', () => {
                 renderPrintArea();
                 window.print();
@@ -2836,6 +3104,7 @@
             syncInputsFromState();
             saveIndicatorTextEl.textContent = `Salvo automaticamente às ${formatHMS(state.updatedAt)}`;
             render();
+            checkStudentModeHash();
         })();
     </script>
 </body>
